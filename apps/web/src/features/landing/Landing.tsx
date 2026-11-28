@@ -116,6 +116,8 @@ export function Landing() {
       <footer className="landing-foot">
         <span>© {new Date().getFullYear()} Saha — Virtual Office SaaS</span>
         <span>·</span>
+        <span className="foot-credit" lang="ar" dir="rtl">مهندس زياد سعيد إبراهيم</span>
+        <span>·</span>
         <span>{t('verifiedOnly')}</span>
         <span>·</span>
         <span>{t('deferred')}: LiveKit · Google Drive · SMS</span>

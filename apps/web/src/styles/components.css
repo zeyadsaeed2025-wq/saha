@@ -300,6 +300,7 @@
 .feature h3 { font-size: var(--text-md); margin-bottom: 8px; }
 .feature p { color: var(--muted); font-size: var(--text-sm); }
 .landing-foot { border-top: 1px solid var(--border); padding: 26px 5vw; color: var(--muted); font-size: var(--text-xs); max-width: 1400px; margin: 0 auto; display: flex; gap: 16px; flex-wrap: wrap; }
+.landing-foot .foot-credit { color: var(--ink); font-weight: 600; }
 
 /* ============ Virtual office ============ */
 .office-layout { display: grid; grid-template-columns: minmax(0,1fr) 280px; gap: var(--sp-5); }
