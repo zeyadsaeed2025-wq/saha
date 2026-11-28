@@ -116,7 +116,7 @@ export function Landing() {
       <footer className="landing-foot">
         <span>© {new Date().getFullYear()} Saha — Virtual Office SaaS</span>
         <span>·</span>
-        <span className="foot-credit" lang="ar" dir="rtl">مهندس زياد سعيد إبراهيم</span>
+        <span className="foot-credit">Eng. Zeyad Saeed Ibrahim</span>
         <span>·</span>
         <span>{t('verifiedOnly')}</span>
         <span>·</span>
