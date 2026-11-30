@@ -8,6 +8,8 @@ const complete = (): void => {
   vi.stubEnv('DATABASE_URL', 'postgresql://user:pass@db.invalid:5432/saha');
   vi.stubEnv('SESSION_SECRET', '0123456789abcdef0123456789abcdef');
   vi.stubEnv('APP_URL', 'https://saha.example');
+  vi.stubEnv('COOKIE_SECURE', 'true');
+  vi.stubEnv('COOKIE_SAMESITE', 'none');
   vi.stubEnv('CREDENTIAL_MASTER_KEY', 'ab'.repeat(32));
   vi.stubEnv('PGSSLMODE', 'verify-full');
 };
@@ -33,6 +35,14 @@ describe('production configuration guards (no database connection)', () => {
     complete();
     vi.stubEnv('PGSSLMODE', 'disable');
     expect(() => assertProductionConfig()).toThrow(/TLS is required/);
+  });
+
+  it('requires secure cross-site cookie settings', () => {
+    complete();
+    vi.stubEnv('COOKIE_SECURE', 'false');
+    vi.stubEnv('COOKIE_SAMESITE', 'lax');
+    expect(() => assertProductionConfig()).toThrow(/COOKIE_SECURE=true/);
+    expect(() => assertProductionConfig()).toThrow(/COOKIE_SAMESITE=none/);
   });
 
   it('accepts a complete production configuration', () => {

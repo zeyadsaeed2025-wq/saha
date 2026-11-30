@@ -22,6 +22,12 @@ export function assertProductionConfig(): void {
   if (!process.env.APP_URL?.trim()) {
     problems.push('APP_URL is required in production (comma-separated browser origins)');
   }
+  if ((process.env.COOKIE_SECURE ?? '').trim().toLowerCase() !== 'true') {
+    problems.push('COOKIE_SECURE=true is required in production');
+  }
+  if ((process.env.COOKIE_SAMESITE ?? '').trim().toLowerCase() !== 'none') {
+    problems.push('COOKIE_SAMESITE=none is required in production for the split Vercel/API deployment');
+  }
   if (!process.env.CREDENTIAL_MASTER_KEY?.trim()) {
     problems.push('CREDENTIAL_MASTER_KEY is required in production');
   }

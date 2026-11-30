@@ -6,7 +6,7 @@ Production guards now enforced by `apps/api/src/common/config.ts`, `apps/api/src
 
 - `NODE_ENV=production` requires `DATA_ADAPTER=postgres` and `DATABASE_URL`; the local JSON adapter is rejected instead of being used as a silent fallback.
 - `SESSION_SECRET` must be at least 32 characters; the deterministic development secret is never used in production.
-- `APP_URL` and `CREDENTIAL_MASTER_KEY` are required.
+- `APP_URL`, `COOKIE_SECURE=true`, `COOKIE_SAMESITE=none` and `CREDENTIAL_MASTER_KEY` are required. Without the cookie flags the browser drops the session cookie across the Vercel/API origins and login appears to fail.
 - PostgreSQL TLS is verified by default. `PGSSLMODE=disable` is rejected in production and `rejectUnauthorized: false` no longer exists in the codebase. An explicit CA bundle can be supplied with `PGSSLROOTCERT` (file path).
 - Startup fails before the port is bound when any of the above is missing, and `SIGTERM`/`SIGINT` close the HTTP server and database pool.
 
