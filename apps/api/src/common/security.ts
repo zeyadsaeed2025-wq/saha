@@ -8,9 +8,16 @@ export const randomToken = (bytes = 32): string => randomBytes(bytes).toString('
 
 let warnedAboutDevSecret = false;
 
+/** Minimum length accepted for SESSION_SECRET in production. */
+export const MIN_SESSION_SECRET_LENGTH = 32;
+
 /** Secret used for OTP HMACs. A deterministic fallback is dev-only and always warned about. */
 export function sessionSecret(): string {
   const configured = process.env.SESSION_SECRET;
+  if (configured && configured.length >= MIN_SESSION_SECRET_LENGTH) return configured;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(`SESSION_SECRET is required in production and must be at least ${MIN_SESSION_SECRET_LENGTH} characters.`);
+  }
   if (configured && configured.length >= 16) return configured;
   if (!warnedAboutDevSecret) {
     warnedAboutDevSecret = true;

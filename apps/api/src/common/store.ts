@@ -9,6 +9,8 @@ export interface Store {
   mutate<T>(fn: (draft: DbState) => T): Promise<T>;
   reset(): void;
   readonly file: string | null;
+  /** Optional pool shutdown hook for long-lived adapters. */
+  close?(): Promise<void>;
 }
 
 /**
@@ -67,16 +69,28 @@ export function createStore(file: string | null = null): Store {
   };
 }
 
+const isProduction = (): boolean => process.env.NODE_ENV === 'production';
+
 export let store: Store = createStore(
-  process.env.DATA_ADAPTER === 'postgres'
+  isProduction() || process.env.DATA_ADAPTER === 'postgres'
     ? null
     : process.env.LOCAL_DATA_FILE ?? './data/store.json',
 );
 
-/** Must be awaited before the HTTP server starts when DATA_ADAPTER=postgres. */
+/**
+ * Must be awaited before the HTTP server starts. Production fails closed: the
+ * local JSON adapter is a development/demo facility and must never silently
+ * become the production datastore.
+ */
 export async function initializeStore(): Promise<void> {
-  if (process.env.DATA_ADAPTER !== 'postgres') return;
-  store = await createPostgresStore(process.env.DATABASE_URL ?? '');
+  const adapter = (process.env.DATA_ADAPTER ?? '').trim().toLowerCase();
+  if (isProduction() && adapter !== 'postgres') {
+    throw new Error('Production requires DATA_ADAPTER=postgres; local JSON storage is disabled.');
+  }
+  if (adapter !== 'postgres') return;
+  const connectionString = process.env.DATABASE_URL?.trim();
+  if (!connectionString) throw new Error('DATABASE_URL is required when DATA_ADAPTER=postgres.');
+  store = await createPostgresStore(connectionString);
 }
 
 /** Entity lookup helpers — all tenant-scoped lookups go through these. */

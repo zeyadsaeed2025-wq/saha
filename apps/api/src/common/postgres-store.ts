@@ -1,10 +1,32 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { emptyState, type DbState } from '../domain/types.js';
 import type { Store } from './store.js';
 
 const { Pool } = pg;
 const STATE_ID = 'saha-main';
+
+/**
+ * TLS is strict by default: certificates are always verified. `PGSSLMODE=disable`
+ * is honoured only outside production, and an explicit CA bundle can be supplied
+ * through `PGSSLROOTCERT` (a file path). `rejectUnauthorized: false` is never
+ * allowed because it silently disables certificate verification.
+ */
+function tlsConfig(): false | { rejectUnauthorized: true; ca?: string } {
+  const mode = (process.env.PGSSLMODE ?? '').trim().toLowerCase();
+  if (mode === 'disable') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('PGSSLMODE=disable is not allowed in production; TLS is required.');
+    }
+    return false;
+  }
+  const caPath = process.env.PGSSLROOTCERT?.trim();
+  if (caPath) {
+    return { rejectUnauthorized: true, ca: readFileSync(caPath, 'utf8') };
+  }
+  return { rejectUnauthorized: true };
+}
 
 /**
  * Durable PostgreSQL adapter. It keeps a normalized-compatible JSONB document
@@ -21,7 +43,7 @@ export async function createPostgresStore(connectionString: string): Promise<Sto
   const pool = new Pool({
     connectionString,
     max: Number(process.env.PG_POOL_MAX ?? 5),
-    ssl: process.env.PGSSLMODE === 'disable' ? undefined : { rejectUnauthorized: false },
+    ssl: tlsConfig(),
   });
   const client = await pool.connect();
   try {

@@ -1,6 +1,14 @@
 # Deployment layout (static web published; backend not deployed)
 
-Status: **Partially Implemented** — the static web app has been published to Vercel. Cross-origin settings are prepared locally, but no Node API host or managed database has been provisioned, and no full application cutover has occurred.
+Status: **Partially Implemented** — the static web app has been published to Vercel. Cross-origin settings are prepared locally, the API build is hardened for production and containerised, but no Node API host or managed database has been provisioned, and no full application cutover has occurred.
+
+Production guards now enforced by `apps/api/src/common/config.ts`, `apps/api/src/common/store.ts` and `apps/api/src/common/postgres-store.ts`:
+
+- `NODE_ENV=production` requires `DATA_ADAPTER=postgres` and `DATABASE_URL`; the local JSON adapter is rejected instead of being used as a silent fallback.
+- `SESSION_SECRET` must be at least 32 characters; the deterministic development secret is never used in production.
+- `APP_URL` and `CREDENTIAL_MASTER_KEY` are required.
+- PostgreSQL TLS is verified by default. `PGSSLMODE=disable` is rejected in production and `rejectUnauthorized: false` no longer exists in the codebase. An explicit CA bundle can be supplied with `PGSSLROOTCERT` (file path).
+- Startup fails before the port is bound when any of the above is missing, and `SIGTERM`/`SIGINT` close the HTTP server and database pool.
 
 ## Target architecture
 
@@ -24,7 +32,11 @@ On the Node host:
 - `PORT` — default `4000`.
 - `APP_URL` — comma-separated browser origins; must include the exact Vercel domain. Drives CORS `Access-Control-Allow-Origin` with credentials.
 - `COOKIE_SAMESITE=none` and `COOKIE_SECURE=true` — required because the Vercel domain and API domain are different sites. Browsers reject `SameSite=None` without `Secure`. Local development keeps the defaults `lax` / `false`.
-- `DATA_ADAPTER=postgres` and `DATABASE_URL` — managed Postgres connection string. `PGSSLMODE` and `PG_POOL_MAX` are optional.
+- `NODE_ENV=production` — enables all fail-closed startup checks. Do not run a public host with `NODE_ENV` unset.
+- `DATA_ADAPTER=postgres` and `DATABASE_URL` — managed Postgres connection string. `PG_POOL_MAX` is optional.
+- `SESSION_SECRET` — **required in production**, at least 32 characters. Used to HMAC one-time reset codes; there is no production fallback.
+- `PGSSLMODE` — optional; defaults to verified TLS. `disable` is rejected in production. Use `verify-full` (or `require`/`verify-ca`, which are still verified by this adapter) against managed Postgres.
+- `PGSSLROOTCERT` — optional absolute path to a CA bundle when the provider does not chain to a public root.
 - `CREDENTIAL_MASTER_KEY` — **required in production**. A 64-character hex key or a long passphrase used to derive an AES-256-GCM key for the credential vault. Without it, any vault operation fails closed; development uses a loudly warned deterministic fallback only.
 - `CREDENTIAL_KEY_VERSION` — integer version stamped on every sealed record (default `1`).
 - `CREDENTIAL_MASTER_KEY_PREVIOUS` — set only while re-sealing records after a key change with `POST /api/admin/credentials/rotate-key`; unset it afterwards.
@@ -35,9 +47,32 @@ The three credential cookies remain split: `saha_session` (HttpOnly), `saha_csrf
 
 1. Run `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build` after any environment change.
 2. Provision a **disposable staging** Postgres database. Apply `apps/api/migrations/0000_initial_schema.sql` (additive only) with an approved tool, then run the API with `DATA_ADAPTER=postgres` and verify health, auth, tenant isolation and concurrency against it. No migration or restore drill has been executed yet.
-3. Provision the single Node instance, set the API variables above, and confirm `/api/health` reports `dataAdapter: postgres`.
+3. Provision the single Node instance, set the API variables above, and confirm `/api/health` reports `dataAdapter: postgres` and `databaseUrlConfigured: true`. A wrong password, missing TLS or blocked network fails startup rather than degrading to JSON.
 4. Log in with `npx vercel login`, then create a new project and set the two `VITE_*` variables before the first build.
 5. Deploy the web app with `npx vercel --prod` from the repository root once the API URL is reachable over HTTPS/WSS.
+6. Verify login end to end from the Vercel origin: `POST /api/auth/login` must return JSON (not `405`) and the session cookie must be accepted on `GET /api/auth/me`.
+
+## Container deployment (API + WebSocket)
+
+`Dockerfile` builds only the API and runs it as a single non-root Node process; the static web bundle stays on Vercel. It uses `NODE_ENV=production`, exposes `PORT` (default `4000`) and includes a healthcheck against `/api/health`.
+
+```bash
+docker build -t saha-api .
+docker run --rm -p 4000:4000 \
+  -e NODE_ENV=production \
+  -e PORT=4000 \
+  -e APP_URL=https://virtual-office-saas-brown.vercel.app \
+  -e COOKIE_SAMESITE=none -e COOKIE_SECURE=true \
+  -e DATA_ADAPTER=postgres \
+  -e DATABASE_URL='postgresql://...' \
+  -e SESSION_SECRET='<32+ random characters>' \
+  -e CREDENTIAL_MASTER_KEY='<64 hex characters>' \
+  saha-api
+```
+
+Never commit these values or pass them through chat. On hosts that inject a `PORT` and terminate TLS at the edge (Railway, Render, Fly.io, a Docker VM), set the same variables in the host dashboard. The service must remain a **single instance** because presence and rate limiting are in-memory (ADR-002). If the provider requires a public health path, use `GET /api/health`.
+
+The `dist/web` folder is not copied into the image. Vercel serves the UI and points at the API through `VITE_API_URL` and `VITE_WS_URL`.
 
 ## Not covered by this preparation
 

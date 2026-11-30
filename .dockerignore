@@ -1,0 +1,16 @@
+node_modules
+dist
+coverage
+.git
+.github
+.vercel
+data
+*.log
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+docs
+tests
+apps/web
