@@ -21,6 +21,16 @@ function tlsConfig(): false | { rejectUnauthorized: true; ca?: string } {
     }
     return false;
   }
+  // Serverless hosts cannot rely on a file being traced into the bundle, so the
+  // public CA may be supplied inline (base64 keeps it a single env value).
+  const inlineB64 = process.env.PGSSLROOTCA_B64?.trim();
+  if (inlineB64) {
+    return { rejectUnauthorized: true, ca: Buffer.from(inlineB64, 'base64').toString('utf8') };
+  }
+  const inline = process.env.PGSSLROOTCA?.trim();
+  if (inline) {
+    return { rejectUnauthorized: true, ca: inline.replace(/\\n/g, '\n') };
+  }
   const caPath = process.env.PGSSLROOTCERT?.trim();
   if (caPath) {
     return { rejectUnauthorized: true, ca: readFileSync(caPath, 'utf8') };
@@ -72,8 +82,15 @@ export async function createPostgresStore(connectionString: string): Promise<Sto
     const tx = await pool.connect();
     try {
       await tx.query('BEGIN');
-      await tx.query('SELECT id FROM saha_state WHERE id = $1 FOR UPDATE', [STATE_ID]);
-      const draft = structuredClone(state);
+      // Re-read inside the lock: another instance may have committed since this
+      // process last refreshed, and writing a stale snapshot would lose data.
+      const current = await tx.query<{ state: DbState }>(
+        'SELECT state FROM saha_state WHERE id = $1 FOR UPDATE', [STATE_ID],
+      );
+      const base = current.rows[0]
+        ? { ...emptyState(), ...current.rows[0].state }
+        : emptyState();
+      const draft = structuredClone(base);
       const result = await fn(draft);
       await tx.query('UPDATE saha_state SET state = $2::jsonb, updated_at = now() WHERE id = $1', [STATE_ID, JSON.stringify(draft)]);
       await tx.query('COMMIT');
@@ -95,6 +112,14 @@ export async function createPostgresStore(connectionString: string): Promise<Sto
       const next = queue.then(() => run(fn), () => run(fn));
       queue = next.catch(() => undefined);
       return next as Promise<never>;
+    },
+    refresh: async () => {
+      const next = queue.then(
+        async () => { state = await load(); },
+        async () => { state = await load(); },
+      );
+      queue = next.catch(() => undefined);
+      await next;
     },
     reset: () => {
       throw new Error('reset() is disabled for the PostgreSQL adapter');

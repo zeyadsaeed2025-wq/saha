@@ -7,6 +7,12 @@ export interface Store {
   kind: 'local-json' | 'postgres' | 'memory';
   read<T>(fn: (state: DbState) => T): T;
   mutate<T>(fn: (draft: DbState) => T): Promise<T>;
+  /**
+   * Reloads the committed snapshot. Long-lived servers do not need it, but a
+   * serverless host runs several instances and each request must observe writes
+   * committed by the others.
+   */
+  refresh?(): Promise<void>;
   reset(): void;
   readonly file: string | null;
   /** Optional pool shutdown hook for long-lived adapters. */
