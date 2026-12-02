@@ -19,6 +19,10 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 # Kept for reference and for operators who apply the additive schema manually.
 COPY apps/api/migrations ./apps/api/migrations
+# Public root CA for Supabase's managed Postgres. Trust is still verified;
+# the bundle only supplies the otherwise-private root that signs the chain.
+COPY certs ./certs
+ENV PGSSLROOTCERT=/app/certs/supabase-root-ca.crt
 RUN chown -R node:node /app
 USER node
 EXPOSE 4000

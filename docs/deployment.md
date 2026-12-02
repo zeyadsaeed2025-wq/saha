@@ -87,7 +87,7 @@ Before deployment the owner performs these two steps locally, outside chat:
    [Environment]::SetEnvironmentVariable('DATABASE_URL', [System.Net.NetworkCredential]::new('', $uri).Password, 'User')
    ```
 
-   Prefer the **session pooler** URI (port `6543`) with `?sslmode=require`. The adapter verifies TLS certificates; `PGSSLMODE=disable` is rejected in production.
+   Prefer the **session pooler** URI (port `5432`) with `?sslmode=verify-full`. The adapter verifies TLS certificates; `PGSSLMODE=disable` is rejected in production. Supabase's managed Postgres chains to a private root, so the public `certs/supabase-root-ca.crt` bundle is copied into the image and wired through `PGSSLROOTCERT` (see below).
 
 2. Authenticate the host:
 
@@ -106,6 +106,7 @@ railway variables set `
   COOKIE_SECURE=true `
   DATA_ADAPTER=postgres `
   PGSSLMODE=verify-full `
+  PGSSLROOTCERT=/app/certs/supabase-root-ca.crt `
   SESSION_SECRET=$env:SESSION_SECRET `
   CREDENTIAL_MASTER_KEY=$env:CREDENTIAL_MASTER_KEY `
   DATABASE_URL=$env:DATABASE_URL
