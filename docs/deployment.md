@@ -74,6 +74,46 @@ Never commit these values or pass them through chat. On hosts that inject a `POR
 
 The `dist/web` folder is not copied into the image. Vercel serves the UI and points at the API through `VITE_API_URL` and `VITE_WS_URL`.
 
+## Railway (Node host) preparation
+
+`railway.json` pins Railway to `Dockerfile` and configures `/api/health` as the healthcheck with restart-on-failure. The database is **not** created on Railway: the owner's disposable Supabase project is the datastore.
+
+Before deployment the owner performs these two steps locally, outside chat:
+
+1. Store the Supabase connection string in the local environment, never in a file that is committed:
+
+   ```powershell
+   $uri = Read-Host -AsSecureString 'DATABASE_URL'
+   [Environment]::SetEnvironmentVariable('DATABASE_URL', [System.Net.NetworkCredential]::new('', $uri).Password, 'User')
+   ```
+
+   Prefer the **session pooler** URI (port `6543`) with `?sslmode=require`. The adapter verifies TLS certificates; `PGSSLMODE=disable` is rejected in production.
+
+2. Authenticate the host:
+
+   ```powershell
+   railway login
+   ```
+
+The deploy command then injects production values from the local environment into Railway without echoing them:
+
+```powershell
+railway variables set `
+  NODE_ENV=production `
+  PORT=4000 `
+  APP_URL=https://virtual-office-saas-brown.vercel.app `
+  COOKIE_SAMESITE=none `
+  COOKIE_SECURE=true `
+  DATA_ADAPTER=postgres `
+  PGSSLMODE=verify-full `
+  SESSION_SECRET=$env:SESSION_SECRET `
+  CREDENTIAL_MASTER_KEY=$env:CREDENTIAL_MASTER_KEY `
+  DATABASE_URL=$env:DATABASE_URL
+railway up
+```
+
+`SESSION_SECRET` and `CREDENTIAL_MASTER_KEY` are generated locally and kept only in the host environment; they are never printed, committed, or sent in chat. After `railway up`, use `railway domain` for the public API origin and set `VITE_API_URL` / `VITE_WS_URL` on Vercel before redeploying the UI.
+
 ## Not covered by this preparation
 
 - LiveKit, Google OAuth/Drive, SMS, payment provider credentials and real media capture remain external blockers.
